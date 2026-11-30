@@ -47,7 +47,7 @@ let partLabel: string | undefined;
 if (series?.parts?.length) {
   const partIndex = series.parts.findIndex((part) => part.slug === pairKey(post.id));
   if (partIndex >= 0) {
-    partLabel = `第 ${String(partIndex).padStart(2, '0')} 篇 · 共 ${series.parts.length} 篇`;
+    partLabel = `${series.title.zh} · 第 ${String(partIndex).padStart(2, '0')} 篇 / 共 ${series.parts.length} 篇`;
   }
   seriesNav = {
     title: series.title.zh,

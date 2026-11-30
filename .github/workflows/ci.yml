@@ -25,3 +25,5 @@ jobs:
       - run: pnpm build
       - name: Verify every published entry has en + zh
         run: node scripts/check-bilingual.mjs
+      - name: Natural-language prose gate
+        run: node scripts/check-prose.mjs

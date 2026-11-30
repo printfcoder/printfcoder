@@ -12,6 +12,9 @@ public/architecture-assets/*.html
 # ---- syndication bundles generated for Juejin/V2EX publishing ----
 .publish/
 
+# ---- large media binaries live in Cloudflare R2, never in git ----
+tools/media/sources/
+
 # ---- local, machine-specific (never commit) ----
 .research-sources.json
 .env

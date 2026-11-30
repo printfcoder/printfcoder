@@ -4,8 +4,9 @@
 // The post Markdown stays the single source of truth. This script only:
 //   1. strips frontmatter,
 //   2. rewrites diagram figure placeholders to committed PNG URLs,
-//   3. prepends a canonical-source header,
-//   4. appends series index + GitHub links (juejin full repost),
+//   3. rewrites in-body cross-post links for the target platform,
+//   4. prepends a canonical-source header,
+//   5. appends series index + GitHub links (juejin full repost),
 //      or produces a short index topic (v2ex forum post).
 //
 // Usage:
@@ -23,7 +24,18 @@ const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(here, '..', '..');
 
 const SITE = 'https://me.shux.me';
-const GITHUB = 'https://github.com/peers-labs/peers-touch';
+const GITHUB = 'https://github.com/printfcoder/printfcoder';
+
+// Public external-platform article ids per locale/slug (see the file header
+// for the maintenance rule). Missing file or key means "no platform copy".
+const PLATFORM_LINKS_PATH = join(here, 'platform-links.json');
+function loadPlatformLinks() {
+  if (!existsSync(PLATFORM_LINKS_PATH)) return {};
+  return JSON.parse(readFileSync(PLATFORM_LINKS_PATH, 'utf8'));
+}
+const PLATFORM_URL_BUILDERS = {
+  juejin: (id) => `https://juejin.cn/post/${id}`,
+};
 
 function parseArgs(argv) {
   const [slug, ...rest] = argv;
@@ -69,15 +81,139 @@ function loadSeries(slug) {
   return registry.find((s) => s.slug === slug) || null;
 }
 
+// Same publication predicate as the site (src/pages/*/posts/[...slug].astro):
+// a series part counts as published only when its localized post file exists
+// and is not marked draft. Kept filesystem-based so status can never drift
+// from the actual content collection.
+function isPartPublished(partSlug, locale) {
+  const path = join(appRoot, 'src', 'content', 'posts', `${partSlug}.${locale}.md`);
+  if (!existsSync(path)) return false;
+  const { fm } = splitFrontmatter(readFileSync(path, 'utf8'));
+  return field(fm, 'draft') !== 'true';
+}
+
+const SERIES_LABELS = {
+  zh: {
+    heading: (t) => `**《${t}》系列**`,
+    planned: '计划篇目：',
+    current: '（本文）',
+    upcoming: '（待写）',
+  },
+  en: {
+    heading: (t) => `**Series: ${t}**`,
+    planned: 'Planned parts:',
+    current: ' (this post)',
+    upcoming: ' (upcoming)',
+  },
+};
+
+// Render the series index as a valid loose ordered list. The list marker must
+// stay outside inline emphasis: a line like "**1. title**" is a paragraph, and
+// the following "2." line then gets absorbed onto the same visual line.
+function renderSeriesParts(series, currentSlug, locale, platform, platformLinks) {
+  const labels = SERIES_LABELS[locale];
+  return series.parts
+    .map((part, i) => {
+      const title = part.title[locale];
+      if (part.slug === currentSlug) {
+        return `${i + 1}. **${title}${labels.current}**`;
+      }
+      const href = resolvePartHref(part.slug, locale, platform, platformLinks);
+      if (href) {
+        return `${i + 1}. [${title}](${href})`;
+      }
+      return `${i + 1}. ${title}${labels.upcoming}`;
+    })
+    .join('\n\n');
+}
+
+function renderSeriesIndex(series, currentSlug, locale, platform, platformLinks) {
+  const labels = SERIES_LABELS[locale];
+  return [
+    labels.heading(series.title[locale]),
+    '',
+    renderSeriesParts(series, currentSlug, locale, platform, platformLinks),
+  ].join('\n');
+}
+
 function postUrl(slug, locale) {
   return locale === 'zh' ? `${SITE}/zh/posts/${slug}/` : `${SITE}/posts/${slug}/`;
+}
+
+// Resolve one series-part href for the target platform:
+//   1. a published copy on the platform itself (keeps readers in-platform);
+//   2. else the own-site URL when the part is published there;
+//   3. else null (link must be dropped to plain text).
+function resolvePartHref(partSlug, locale, platform, platformLinks) {
+  const platformId = platformLinks?.[platform]?.[locale]?.[partSlug];
+  if (platformId && PLATFORM_URL_BUILDERS[platform]) {
+    return PLATFORM_URL_BUILDERS[platform](platformId);
+  }
+  return isPartPublished(partSlug, locale) ? postUrl(partSlug, locale) : null;
+}
+
+// Recognize an authored internal post link and return its slug, or null.
+// Accepts root-relative (/posts/<slug>/, /zh/posts/<slug>/), absolute
+// me.shux.me equivalents, and sibling .md links.
+function parseInternalPostHref(href, locale) {
+  const rootRelative = new RegExp(`^/(?:zh/)?posts/([a-z0-9-]+)/?$`);
+  let path = href;
+  if (/^https?:\/\//.test(href)) {
+    try {
+      const url = new URL(href);
+      if (url.host !== 'me.shux.me') return null;
+      path = url.pathname;
+    } catch {
+      return null;
+    }
+  }
+  const rootMatch = path.match(rootRelative);
+  if (rootMatch) return rootMatch[1];
+  const sibling = new RegExp(`^\\.?/?([a-z0-9-]+)\\.${locale}\\.md$`);
+  const sibMatch = href.match(sibling);
+  return sibMatch ? sibMatch[1] : null;
+}
+
+// Rewrite in-body cross-post links for the platform. Unresolved targets
+// (part not published anywhere) become plain anchor text, never a dead link.
+function rewritePostLinks(markdown, locale, platform, platformLinks) {
+  return markdown.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (full, anchor, href) => {
+    const partSlug = parseInternalPostHref(href, locale);
+    if (!partSlug) return full;
+    const resolved = resolvePartHref(partSlug, locale, platform, platformLinks);
+    return resolved ? `[${anchor}](${resolved})` : anchor;
+  });
 }
 
 function blogUrl(locale) {
   return locale === 'zh' ? `${SITE}/zh/blog` : `${SITE}/blog`;
 }
 
-function juejinBundle({ fm, body, slug, locale }) {
+// Juejin has no page-top series kicker, so series membership is carried in the
+// draft title: 《系列名》NN｜本篇标题. The site title and the canonical link in
+// the body keep the bare article title.
+function juejinTitle(fm, slug, locale) {
+  const title = field(fm, 'title');
+  const seriesSlug = field(fm, 'series');
+  if (!seriesSlug) return title;
+  const series = loadSeries(seriesSlug);
+  if (!series) return title;
+  const index = series.parts.findIndex((p) => p.slug === slug);
+  if (index < 0) return title;
+  const num = String(index + 1).padStart(2, '0');
+  if (locale === 'zh') {
+    return `《${series.title.zh}》${num}｜${title}`;
+  }
+  const seriesName = series.title.en.replace(/\b\w/g, (c) => c.toUpperCase());
+  return `${seriesName} ${num} | ${title}`;
+}
+
+const AUTHORSHIP_LABELS = {
+  zh: { human: '人手撰写', 'human-ai': '人机共著（AI 参与研究与起草，作者逐条审定）' },
+  en: { human: 'Written by hand', 'human-ai': 'Human + AI (AI assisted research and drafting; the author verified every claim)' },
+};
+
+function juejinBundle({ fm, body, slug, locale, platform, platformLinks }) {
   const title = field(fm, 'title');
   const seriesSlug = field(fm, 'series');
   const lines = [];
@@ -86,18 +222,22 @@ function juejinBundle({ fm, body, slug, locale }) {
     `> 本文首发于个人站点：[《${title}》](${postUrl(slug, locale)})。` +
       '掘金版保留全部正文与图示；后续篇目在个人站点更新，转载请注明出处。',
     '',
-    body,
   );
+
+  // Juejin has no frontmatter badge, so carry the authorship declaration as a
+  // muted line directly under the canonical notice.
+  const authorship = field(fm, 'authorship');
+  const authorLabel = AUTHORSHIP_LABELS[locale][authorship];
+  if (authorLabel) {
+    lines.push(`<small>${authorLabel}</small>`, '', '---', '');
+  }
+
+  lines.push(body);
 
   if (seriesSlug) {
     const series = loadSeries(seriesSlug);
     if (series) {
-      lines.push('', '---', '', `**《${series.title.zh}》系列**`, '');
-      series.parts.forEach((part, i) => {
-        const current = part.slug === slug;
-        const label = `${i + 1}. ${part.title.zh}${current ? '（本文）' : ''}`;
-        lines.push(current ? `**${label}**` : label);
-      });
+      lines.push('', '---', '', renderSeriesIndex(series, slug, locale, platform, platformLinks));
     }
   }
 
@@ -106,13 +246,13 @@ function juejinBundle({ fm, body, slug, locale }) {
     '---',
     '',
     `系列目录与后续更新：[me.shux.me 博客](${blogUrl(locale)})  `,
-    `项目源码：[Peers Touch on GitHub](${GITHUB})`,
+    `文章与图示源码：[printfcoder on GitHub](${GITHUB})`,
   );
 
   return lines.join('\n');
 }
 
-function v2exBundle({ fm, slug, locale }) {
+function v2exBundle({ fm, slug, locale, platform, platformLinks }) {
   const title = field(fm, 'title');
   const description = field(fm, 'description');
   const seriesSlug = field(fm, 'series');
@@ -127,14 +267,12 @@ function v2exBundle({ fm, slug, locale }) {
   );
 
   if (series) {
-    lines.push('计划篇目：', '');
-    series.parts.forEach((part, i) => lines.push(`${i + 1}. ${part.title.zh}`));
-    lines.push('');
+    lines.push(SERIES_LABELS[locale].planned, '', renderSeriesParts(series, slug, locale, platform, platformLinks), '');
   }
 
   lines.push(
     `全文、架构图（可交互）和后续更新都在个人站点：${blogUrl(locale)}  `,
-    `研究样本是两个开源仓库，项目本身在 GitHub：${GITHUB}`,
+    `文章与图示源码在 GitHub：${GITHUB}`,
     '',
     '欢迎对内容和论点拍砖。',
   );
@@ -156,11 +294,12 @@ if (field(fm, 'draft') === 'true') {
   process.exit(1);
 }
 
-const rewritten = rewriteFigures(body, locale);
+const platformLinks = loadPlatformLinks();
+const rewritten = rewritePostLinks(rewriteFigures(body, locale), locale, platform, platformLinks);
 const bundle =
   platform === 'juejin'
-    ? juejinBundle({ fm, body: rewritten, slug, locale })
-    : v2exBundle({ fm, body: rewritten, slug, locale });
+    ? juejinBundle({ fm, body: rewritten, slug, locale, platform, platformLinks })
+    : v2exBundle({ fm, body: rewritten, slug, locale, platform, platformLinks });
 
 const outDir = join(appRoot, '.publish');
 mkdirSync(outDir, { recursive: true });
@@ -169,7 +308,21 @@ writeFileSync(outPath, `${bundle}\n`);
 
 const title = field(fm, 'title');
 console.log(`bundle written: ${outPath}`);
-console.log(`title: ${title}`);
-if (platform === 'v2ex') {
+if (platform === 'juejin') {
+  // Juejin carries series membership in the draft title; write it next to the
+  // bundle so the API sync step sets the title field (the body's canonical
+  // link still uses the bare title).
+  const jTitle = juejinTitle(fm, slug, locale);
+  writeFileSync(join(outDir, `${platform}-${slug}.${locale}.title.txt`), `${jTitle}\n`);
+  // Juejin's publish dialog fills brief_content from the body's first lines
+  // when it is empty, which grabs the wrong text. Pin it to the post's
+  // frontmatter description (dialog limit is 100 chars).
+  const desc = (field(fm, 'description') || '').trim().slice(0, 100);
+  writeFileSync(join(outDir, `${platform}-${slug}.${locale}.brief.txt`), `${desc}\n`);
+  console.log(`site title:  ${title}`);
+  console.log(`juejin title: ${jTitle}`);
+  console.log(`juejin brief: ${desc} (${desc.length}/100)`);
+} else {
+  console.log(`title: ${title}`);
   console.log('suggested node: /go/create (程序员) — review node rules before posting');
 }

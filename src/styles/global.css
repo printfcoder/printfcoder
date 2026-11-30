@@ -871,6 +871,58 @@ a.series-nav__link {
   border-bottom: 1px solid var(--color-accent-line);
 }
 
+/* Footnotes: explanatory material (term provenance, asides) lives here so it
+   never competes with the main argument. remark-gfm renders a small notes
+   section at the end; its built-in "Footnotes" heading is hidden and replaced
+   by a localized label. */
+.article__body sup a[data-footnote-ref] {
+  font-size: 0.72em;
+  border-bottom: none;
+}
+
+.article__body .footnotes {
+  margin-top: 2.6em;
+  padding-top: 1em;
+  border-top: 1px solid var(--color-line-soft);
+  font-size: 0.84rem;
+  line-height: 1.6;
+  color: var(--color-ink-2);
+}
+
+.article__body .footnotes h2#footnote-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.article__body .footnotes::before {
+  content: "注释";
+  display: block;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  color: var(--color-ink-2);
+  margin-bottom: 0.5em;
+}
+
+html[lang="en"] .article__body .footnotes::before {
+  content: "Notes";
+}
+
+.article__body .footnotes ol {
+  padding-left: 1.4em;
+  margin: 0;
+}
+
+.article__body .footnotes li {
+  margin: 0.3em 0;
+}
+
+.article__body .footnotes a {
+  border-bottom: none;
+}
+
 /* Diagram embeds: authored <figure data-slug> placeholders upgraded by
    ArticleLayout into lazy, isolated archify readers. On plain articles they
    break out of the 44rem reading column to the shell width; inside the
@@ -897,6 +949,15 @@ a.series-nav__link {
   border-radius: var(--radius-md);
   background: #fff;
   box-shadow: var(--shadow-soft);
+}
+
+/* Dense diagrams (e.g. a portrait sequence) are unreadable when shrunk to
+   the narrow reading column. A wide frame keeps its left edge on the column
+   and extends toward the right viewport edge. JS measures the real left
+   offset (so it never collides with the sticky series rail) and publishes the
+   safe width as --diagram-wide; below the breakpoint it stays at 100%. */
+.diagram-frame--wide {
+  width: min(var(--diagram-wide, 100%), calc(100vw - 32px));
 }
 
 .diagram-frame__iframe {

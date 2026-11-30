@@ -129,14 +129,31 @@ const formatted =
       const slug = fig.dataset.slug;
       if (!slug) return;
       const aspect = Number.parseFloat(fig.dataset.aspect || '1.8');
+      const wide = fig.dataset.wide === '1' || fig.dataset.wide === 'true';
       const caption = fig.querySelector('figcaption');
       const title = caption?.textContent?.trim() || slug;
       const source = `/architecture-assets/${slug}.${lang}.html?theme=light&embed=1`;
       const fullscreen = `/architecture-assets/${slug}.${lang}.html?theme=light&present=1`;
 
       const frame = document.createElement('div');
-      frame.className = 'diagram-frame';
+      frame.className = wide ? 'diagram-frame diagram-frame--wide' : 'diagram-frame';
       frame.style.setProperty('--diagram-aspect', String(aspect));
+
+      // Wide frames keep their left edge on the reading column and extend to
+      // the right, but never past the viewport. Measure the real left offset so
+      // the sticky series rail is respected; fall back to column width.
+      const WIDE_MAX = 1100;
+      const WIDE_VIEWPORT_EDGE = 24;
+      const fitWide = () => {
+        if (!wide) return;
+        const columnWidth = fig.getBoundingClientRect().width || frame.parentElement?.clientWidth || 0;
+        const left = frame.getBoundingClientRect().left;
+        const room = window.innerWidth - left - WIDE_VIEWPORT_EDGE;
+        const target = Math.min(WIDE_MAX, Math.max(columnWidth, room));
+        frame.style.setProperty('--diagram-wide', target > columnWidth + 24 ? `${Math.round(target)}px` : '100%');
+      };
+      fitWide();
+      window.addEventListener('resize', fitWide, { passive: true });
 
       const hint = document.createElement('p');
       hint.className = 'diagram-frame__hint';

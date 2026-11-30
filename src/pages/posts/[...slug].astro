@@ -47,7 +47,7 @@ let partLabel: string | undefined;
 if (series?.parts?.length) {
   const partIndex = series.parts.findIndex((part) => part.slug === pairKey(post.id));
   if (partIndex >= 0) {
-    partLabel = `Part ${String(partIndex).padStart(2, '0')} of ${String(series.parts.length).padStart(2, '0')}`;
+    partLabel = `${series.title.en} · Part ${String(partIndex).padStart(2, '0')} / ${series.parts.length}`;
   }
   seriesNav = {
     title: series.title.en,
