@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "The life of one turn: a timeline",
+    "subtitle": "Four lifelines — human, harness, model, environment. A turn is not one request; it is a loop driven by an event stream. It pauses for approval at the side-effect boundary and can be interrupted at any time.",
+    "locale": "en",
+    "output": "turn-life.en.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "typography": "comfortable",
+    "viewBox": [1200, 1360],
+    "legend": {
+      "mode": "all",
+      "entries": {
+        "emphasis": { "label": "Key round trip across a boundary" },
+        "security": { "label": "Human boundary: synchronous approval wait" },
+        "dashed": { "label": "Async interrupt / feedback loop" },
+        "return": { "label": "Results and events flowing back" }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "human",
+      "type": "cloud",
+      "label": "Human",
+      "sublabel": "Intent · approval · interrupt"
+    },
+    {
+      "id": "harness",
+      "type": "frontend",
+      "label": "Harness",
+      "sublabel": "core loop · assembly · execution"
+    },
+    {
+      "id": "model",
+      "type": "database",
+      "label": "Model",
+      "sublabel": "stateless inference"
+    },
+    {
+      "id": "environment",
+      "type": "external",
+      "label": "Environment",
+      "sublabel": "files · processes · network"
+    }
+  ],
+  "segments": [
+    {
+      "from": 262,
+      "to": 1042,
+      "label": "Agentic loop: while the model calls a tool, run another round; when it stops, finish. Max-steps and budget are the brakes."
+    }
+  ],
+  "messages": [
+    {
+      "id": "submit",
+      "from": "human",
+      "to": "harness",
+      "y": 184,
+      "label": "Submit the task (enter)",
+      "variant": "default"
+    },
+    {
+      "id": "infer-1",
+      "from": "harness",
+      "to": "model",
+      "y": 266,
+      "label": "Inference request: one round trip",
+      "variant": "emphasis",
+      "note": "Body is the assembly: instructions, history, tools."
+    },
+    {
+      "id": "stream-1",
+      "from": "model",
+      "to": "harness",
+      "y": 348,
+      "label": "Streamed events · tool calls",
+      "variant": "return"
+    },
+    {
+      "id": "interrupt",
+      "from": "human",
+      "to": "harness",
+      "y": 430,
+      "label": "Cancel / interject at any moment",
+      "variant": "dashed",
+      "note": "Async: no need to wait for the end."
+    },
+    {
+      "id": "cancel-side-effect",
+      "from": "harness",
+      "to": "environment",
+      "y": 512,
+      "label": "On cancel: kill in-flight processes",
+      "variant": "dashed",
+      "note": "Not just halting inference; started side effects stop too."
+    },
+    {
+      "id": "approval",
+      "from": "harness",
+      "to": "human",
+      "y": 594,
+      "label": "Request approval for a risky action",
+      "variant": "security",
+      "note": "Synchronous pause until approved; only risky actions pause."
+    },
+    {
+      "id": "approval-reply",
+      "from": "human",
+      "to": "harness",
+      "y": 676,
+      "label": "Approve / deny",
+      "variant": "return"
+    },
+    {
+      "id": "execute",
+      "from": "harness",
+      "to": "environment",
+      "y": 758,
+      "label": "Run the tool: files, commands (side-effect boundary)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "exec-result",
+      "from": "environment",
+      "to": "harness",
+      "y": 840,
+      "label": "Execution result: stdout · exit code · diff",
+      "variant": "return"
+    },
+    {
+      "id": "render-ui",
+      "from": "harness",
+      "to": "human",
+      "y": 922,
+      "label": "UI shows live: output · diff",
+      "variant": "return",
+      "note": "The UI reads this same stream; it projects the environment's changes."
+    },
+    {
+      "id": "infer-2",
+      "from": "harness",
+      "to": "model",
+      "y": 1004,
+      "label": "Infer again with the tool result",
+      "variant": "emphasis",
+      "note": "The result is folded into history, reassembled."
+    },
+    {
+      "id": "final-text",
+      "from": "model",
+      "to": "harness",
+      "y": 1086,
+      "label": "No more tool calls; the turn finishes",
+      "variant": "return"
+    },
+    {
+      "id": "finish",
+      "from": "harness",
+      "to": "human",
+      "y": 1168,
+      "label": "TurnComplete: results shown and persisted",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Two properties",
+      "items": [
+        "Output is an event stream, not one response: text deltas, tool begin/end, and approval requests all ride the same stream.",
+        "Control is a loop, not request/response: another round happens only if the model still calls a tool."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "The human's two positions",
+      "items": [
+        "Synchronous: pausing for approval at the side-effect boundary; authority is not handed over.",
+        "Asynchronous: cancelling or interjecting at any time; a cancel must stop in-flight side effects too."
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Evidence and what's next",
+      "items": [
+        "codex: the run_turn inner loop and the EventMsg enum; opencode: the runner while-loop and the needsContinuation stop test.",
+        "Loop mechanics and stopping -> 02; model gateway -> 03; context/memory -> 04; tools -> 05; sandbox/approval -> 06."
+      ]
+    }
+  ]
+}

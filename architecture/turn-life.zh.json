@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "一个 turn 的一生：时间线",
+    "subtitle": "人 / Harness / 模型 / 环境四条泳道。一个 turn 不是一次请求，是一段事件流驱动的循环；它会在副作用边界等人批准，也能被人随时打断。",
+    "locale": "zh-CN",
+    "output": "turn-life.zh.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "typography": "comfortable",
+    "viewBox": [1200, 1360],
+    "legend": {
+      "mode": "all",
+      "entries": {
+        "emphasis": { "label": "跨越边界的关键往返" },
+        "security": { "label": "人本边界：同步等待批准" },
+        "dashed": { "label": "异步打断 / 回灌循环" },
+        "return": { "label": "结果与事件回流" }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "human",
+      "type": "cloud",
+      "label": "人",
+      "sublabel": "指令 · 审批 · 打断"
+    },
+    {
+      "id": "harness",
+      "type": "frontend",
+      "label": "Harness",
+      "sublabel": "内核循环 · 装配 · 执行"
+    },
+    {
+      "id": "model",
+      "type": "database",
+      "label": "模型",
+      "sublabel": "无状态推理"
+    },
+    {
+      "id": "environment",
+      "type": "external",
+      "label": "环境",
+      "sublabel": "文件 · 进程 · 网络"
+    }
+  ],
+  "segments": [
+    {
+      "from": 262,
+      "to": 1042,
+      "label": "agentic 循环：只要模型还要调工具，就带着结果再来一轮；不再调工具才收尾。最大步数与预算是外部刹车。"
+    }
+  ],
+  "messages": [
+    {
+      "id": "submit",
+      "from": "human",
+      "to": "harness",
+      "y": 184,
+      "label": "提交任务（回车）",
+      "variant": "default"
+    },
+    {
+      "id": "infer-1",
+      "from": "harness",
+      "to": "model",
+      "y": 266,
+      "label": "推理请求（一次概率往返）",
+      "variant": "emphasis",
+      "note": "请求体是装配出的：系统指令、历史、工具声明。"
+    },
+    {
+      "id": "stream-1",
+      "from": "model",
+      "to": "harness",
+      "y": 348,
+      "label": "流式事件：文本增量 · 工具调用",
+      "variant": "return"
+    },
+    {
+      "id": "interrupt",
+      "from": "human",
+      "to": "harness",
+      "y": 430,
+      "label": "随时取消 / 插话改向",
+      "variant": "dashed",
+      "note": "异步一面：不必等 turn 结束。"
+    },
+    {
+      "id": "cancel-side-effect",
+      "from": "harness",
+      "to": "environment",
+      "y": 512,
+      "label": "取消时：终止在途进程、回收资源",
+      "variant": "dashed",
+      "note": "不止停推理，已启动的副作用也要终止。"
+    },
+    {
+      "id": "approval",
+      "from": "harness",
+      "to": "human",
+      "y": 594,
+      "label": "危险动作请求批准",
+      "variant": "security",
+      "note": "同步暂停至获批；仅危险动作暂停。"
+    },
+    {
+      "id": "approval-reply",
+      "from": "human",
+      "to": "harness",
+      "y": 676,
+      "label": "批准 / 拒绝",
+      "variant": "return"
+    },
+    {
+      "id": "execute",
+      "from": "harness",
+      "to": "environment",
+      "y": 758,
+      "label": "执行工具：读写文件 · 跑命令（副作用边界）",
+      "variant": "emphasis"
+    },
+    {
+      "id": "exec-result",
+      "from": "environment",
+      "to": "harness",
+      "y": 840,
+      "label": "执行结果：stdout · 退出码 · diff",
+      "variant": "return"
+    },
+    {
+      "id": "render-ui",
+      "from": "harness",
+      "to": "human",
+      "y": 922,
+      "label": "界面实时呈现：输出 · diff",
+      "variant": "return",
+      "note": "界面读的也是这条流；它投影环境里的改动。"
+    },
+    {
+      "id": "infer-2",
+      "from": "harness",
+      "to": "model",
+      "y": 1004,
+      "label": "带着工具结果再推理",
+      "variant": "emphasis",
+      "note": "工具结果已进历史并重新装配。"
+    },
+    {
+      "id": "final-text",
+      "from": "model",
+      "to": "harness",
+      "y": 1086,
+      "label": "不再调用工具，turn 收尾",
+      "variant": "return"
+    },
+    {
+      "id": "finish",
+      "from": "harness",
+      "to": "human",
+      "y": 1168,
+      "label": "TurnComplete：成果呈现，事件落库",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "两个性质",
+      "items": [
+        "输出是事件流，不是单个响应：增量文本、工具开始/结束、审批请求都在同一条流上。",
+        "控制是循环，不是请求/响应：是否再来一轮取决于模型还要不要调工具。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "人的两种位置",
+      "items": [
+        "同步：在副作用边界暂停等批准，权力不交给 agent。",
+        "异步：任意时刻取消、插话；取消要连在途副作用一起停住。"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "证据与续篇",
+      "items": [
+        "codex：run_turn 内层循环与 EventMsg 事件枚举；opencode：runner 的 while 循环与 needsContinuation 停止判据。",
+        "循环机制与停止条件 → 02；模型网关 → 03；上下文/记忆 → 04；工具 → 05；沙箱审批 → 06。"
+      ]
+    }
+  ]
+}

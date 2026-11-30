@@ -22,6 +22,60 @@ const { diagram: sequence, template, outPath, sourceEvidence } = await loadDiagr
   defaultExample: 'cache-miss-request.sequence.json'
 });
 
+// Typography tiers. A sequence diagram is often embedded inside a narrow
+// article column and scaled down to fit; compact's small print then falls
+// below reading size. "comfortable" enlarges every narrative text layer
+// together with the boxes and vertical offsets it occupies. Message
+// y-spacing is authored in the JSON, so a comfortable diagram must also
+// author larger gaps and a taller viewBox; the overlap validators read the
+// same constants below, so they track the chosen tier automatically.
+// compact reproduces the legacy pixel geometry exactly.
+const TYPOGRAPHY_TIERS = {
+  compact: {
+    messageScale: 1,
+    unitScale: 1,
+    labelHScale: 1,
+    noteFontSize: 7,
+    noteLineGap: 4,
+    noteBaselineInset: 18,
+    noteBottomInset: 22,
+    pillTopInset: 20,
+    pillBaselineInset: 10,
+    pillPadX: 12,
+    segmentFontSize: 9,
+    segmentUnitWidth: 5.2,
+    segmentPadX: 14,
+    segmentBoxHeight: 18,
+    segmentStep: 22,
+    segmentTextDy: 13,
+    noteGap: 22,
+    participantPreferred: 11,
+    participantMinimum: 8,
+  },
+  comfortable: {
+    messageScale: 13.5 / 11,
+    unitScale: 8.1 / 6.6,
+    labelHScale: 21 / 18,
+    noteFontSize: 10.5,
+    noteLineGap: 5,
+    noteBaselineInset: 22,
+    noteBottomInset: 27,
+    pillTopInset: 24,
+    pillBaselineInset: 12,
+    pillPadX: 15,
+    segmentFontSize: 11,
+    segmentUnitWidth: 6.4,
+    segmentPadX: 16,
+    segmentBoxHeight: 21,
+    segmentStep: 25,
+    segmentTextDy: 15,
+    noteGap: 26,
+    participantPreferred: 13.5,
+    participantMinimum: 10,
+  },
+};
+const typographyTier = TYPOGRAPHY_TIERS[sequence.meta?.typography] ?? TYPOGRAPHY_TIERS.compact;
+
 const LEGEND_CATALOG = [
   { kind: 'emphasis', className: 'a-emphasis', marker: 'arrowhead-emphasis', strokeWidth: 1.8 },
   { kind: 'return', className: 'a-default', marker: 'arrowhead', dash: '3,5' },
@@ -64,13 +118,13 @@ function spreadColumnGeometry(canvasWidth, width = spreadParticipantWidth(canvas
 function timelineLabelsFit(canvasWidth) {
   const { width, margin, gap } = spreadColumnGeometry(canvasWidth);
   const centers = new Map(asArray(sequence.participants).map((participant, index) => [participant.id, margin + width / 2 + index * gap]));
-  const unitWidth = sequence.meta?.quality_profile === 'showcase' ? 6.6 : 5.2;
+  const unitWidth = (sequence.meta?.quality_profile === 'showcase' ? 6.6 : 5.2) * typographyTier.unitScale;
   return asArray(sequence.messages).every((message) => {
     if (!centers.has(message.from) || !centers.has(message.to)) return true;
     const center = (centers.get(message.from) + centers.get(message.to)) / 2;
-    const halfWidth = Math.max(34, textUnits(message.label) * unitWidth + 12) / 2;
+    const halfWidth = Math.max(34, textUnits(message.label) * unitWidth + typographyTier.pillPadX) / 2;
     return center - halfWidth >= 0 && center + halfWidth <= canvasWidth;
-  }) && asArray(sequence.segments).every((segment) => 56 + Math.max(42, textUnits(segment.label) * 5.2 + 14) <= canvasWidth - 48);
+  }) && asArray(sequence.segments).every((segment) => 56 + Math.max(42, textUnits(segment.label) * typographyTier.segmentUnitWidth + typographyTier.segmentPadX) <= canvasWidth - 48);
 }
 const readableCanvasWidth = Math.floor(DESKTOP_READER_DIAGRAM_WIDTH * participantTextFit.sublabelPreferred / MIN_PROJECTED_NODE_TEXT_PX);
 function automaticCanvasWidth() {
@@ -164,8 +218,8 @@ function participantX(index) {
 // crosses an unrelated lifeline or activation bar (#676). Every character
 // stays visible, including in image exports: long unbroken text (a URL or
 // path) breaks after its punctuation, otherwise at any character.
-const NOTE_FONT_SIZE = 7;
-const NOTE_LINE_HEIGHT = NOTE_FONT_SIZE + 4;
+const NOTE_FONT_SIZE = typographyTier.noteFontSize;
+const NOTE_LINE_HEIGHT = NOTE_FONT_SIZE + typographyTier.noteLineGap;
 // The first line keeps its original position: 12px past the arrow start,
 // which sits 7px from the lifeline.
 const NOTE_ARROW_INSET = 7;
@@ -275,7 +329,7 @@ function noteLayout(message) {
     const x = participantX(gap) + NOTE_ARROW_INSET + NOTE_TEXT_INSET;
     const maxWidth = Math.max(1, participantX(gap + 1) - NOTE_LIFELINE_CLEARANCE - x);
     const lines = noteTextWidth(message.note) <= maxWidth ? [message.note] : wrapNoteText(message.note, maxWidth);
-    const baseline = message.y + 18;
+    const baseline = message.y + typographyTier.noteBaselineInset;
     result = {
       x,
       baseline,
@@ -283,7 +337,7 @@ function noteLayout(message) {
       width: Math.max(...lines.map(noteTextWidth)),
       // Include fallback-font ascent in the same bounds used for title clearance.
       top: baseline - NOTE_FONT_SIZE * 1.2,
-      bottom: message.y + 22 + (lines.length - 1) * NOTE_LINE_HEIGHT,
+      bottom: message.y + typographyTier.noteBottomInset + (lines.length - 1) * NOTE_LINE_HEIGHT,
     };
   }
   noteLayouts.set(message, result);
@@ -293,7 +347,7 @@ function noteLayout(message) {
 const contentBottom = Math.max(
   0,
   ...asArray(sequence.messages).map((message) => (message.note
-    ? noteLayout(message)?.bottom ?? message.y + 22
+    ? noteLayout(message)?.bottom ?? message.y + typographyTier.noteBottomInset
     : message.y + 6)),
   ...asArray(sequence.activations).map((activation) => activation.to),
   ...asArray(sequence.segments).map((segment) => segment.to),
@@ -311,15 +365,15 @@ const SEQUENCE_MIN_AUTO_HEIGHT = 327;
 // Timeline clearance is independent of legend visibility. Messages need 18px
 // before the lifeline bottom; notes, activations and frames need their footer.
 const timelineRequiredHeight = Math.max(contentBottom + 65,
-  ...asArray(sequence.messages).map((message) => message.y + 18 + 65));
+  ...asArray(sequence.messages).map((message) => message.y + typographyTier.noteBaselineInset + 65));
 const automaticHeight = Math.max(SEQUENCE_MIN_AUTO_HEIGHT, timelineRequiredHeight, legendRequiredHeight(automaticWidth));
 const viewBox = sequence.meta?.viewBox || [automaticWidth, automaticHeight];
 // The timeline scales with viewBox height: a taller viewBox gains message room,
 // a shorter one shrinks the readable band (validated below) instead of clipping.
 
 // Showcase is the fast-authoring default; standard retains legacy label geometry.
-const messageFontSize = readableMessages ? 11 : 9;
-const messageUnitWidth = readableMessages ? 6.6 : 5.2;
+const messageFontSize = (readableMessages ? 11 : 9) * typographyTier.messageScale;
+const messageUnitWidth = (readableMessages ? 6.6 : 5.2) * typographyTier.unitScale;
 const layout = {
   topY: 72,
   participantW,
@@ -333,7 +387,7 @@ const layout = {
   legendY: viewBox[1] - 54,
   leftX,
   colGap,
-  labelH: readableMessages ? 18 : 16,
+  labelH: (readableMessages ? 18 : 16) * typographyTier.labelHScale,
 };
 
 const participantBoxWidthNote = automaticWidth
@@ -374,13 +428,13 @@ function messageGeometry(message) {
 function messageLabelBox(message, relationIndex = null) {
   const geometry = messageGeometry(message);
   if (!geometry) return null;
-  const width = Math.max(34, textUnits(message.label) * messageUnitWidth + 12);
+  const width = Math.max(34, textUnits(message.label) * messageUnitWidth + typographyTier.pillPadX);
   return {
     relation: message,
     relationIndex,
     label: message.label,
     x: geometry.center - width / 2,
-    y: message.y - 20,
+    y: message.y - typographyTier.pillTopInset,
     width,
     height: layout.labelH,
   };
@@ -408,12 +462,12 @@ function segmentLabelOccupants() {
 }
 
 function legacySegmentLabelBox(segment) {
-  const labelW = Math.max(42, textUnits(segment.label) * 5.2 + 14);
+  const labelW = Math.max(42, textUnits(segment.label) * typographyTier.segmentUnitWidth + typographyTier.segmentPadX);
   const occupied = segmentLabelOccupants();
-  const label = { x: 56, y: segment.from - 22, width: labelW, height: 18 };
+  const label = { x: 56, y: segment.from - typographyTier.segmentStep, width: labelW, height: typographyTier.segmentBoxHeight };
   for (let attempt = 0; attempt < 4; attempt += 1) {
     if (!occupied.some(({ rect }) => rectsOverlap(label, rect, 2))) break;
-    label.y -= 22;
+    label.y -= typographyTier.segmentStep;
   }
   if (!segmentLabelMisplaced(label, segment)) return label;
   // Abutting segments can leave no room on the border: the badge climbed
@@ -423,12 +477,12 @@ function legacySegmentLabelBox(segment) {
   // Another segment's title normally sits on that segment's own top border,
   // so its strip is taken too.
   const otherTitles = asArray(sequence.segments).filter((other) => other !== segment)
-    .map((other) => ({ x: 56, y: other.from - 22, width: Math.max(42, textUnits(other.label) * 5.2 + 14), height: 18 }));
-  const inside = { x: 56, y: segment.from + 4, width: labelW, height: 18 };
+    .map((other) => ({ x: 56, y: other.from - typographyTier.segmentStep, width: Math.max(42, textUnits(other.label) * typographyTier.segmentUnitWidth + typographyTier.segmentPadX), height: typographyTier.segmentBoxHeight }));
+  const inside = { x: 56, y: segment.from + 4, width: labelW, height: typographyTier.segmentBoxHeight };
   for (let attempt = 0; attempt < 4 && inside.y + inside.height <= segment.to - 2; attempt += 1) {
     if (!segmentLabelMisplaced(inside, segment)
       && ![...occupied.map(({ rect }) => rect), ...otherTitles, ...participants.values()].some((rect) => rectsOverlap(inside, rect, 2))) return inside;
-    inside.y += 22;
+    inside.y += typographyTier.segmentStep;
   }
   return label;
 }
@@ -527,7 +581,7 @@ function segmentLabelBlocker(segment) {
 function segmentLabelMisplaced(label, segment) {
   const half = label.height / 2;
   if (layout.topY + layout.participantH - label.y > half) return true;
-  if (label.y >= segment.from - 22) return false;
+  if (label.y >= segment.from - typographyTier.segmentStep) return false;
   return asArray(sequence.segments).some((other) => other !== segment
     && Math.min(label.y + label.height, other.to) - Math.max(label.y, other.from) > half);
 }
@@ -817,7 +871,7 @@ function validateSequence() {
         .filter(Boolean)
         .sort((a, b) => a.message.y - b.message.y)[0];
       if (!blocker) return;
-      const requiredY = Math.ceil(note.bottom + 22);
+      const requiredY = Math.ceil(note.bottom + typographyTier.noteGap);
       const blockerPath = `/messages/${blocker.index}/y`;
       report(`Note on message "${message.label}" wraps to ${lines} (down to y=${bottom}) and reaches message "${blocker.message.label}" at y=${blocker.message.y} — move "${blocker.message.label}" and later messages down so it sits at y=${requiredY} or below, or shorten the note.`, {
         code: 'sequence/note-overlap',
@@ -936,7 +990,7 @@ function renderParticipant(participant) {
     ? `\n          <text data-detail="context" x="${participant.cx}" y="${layout.topY + layout.participantSublabelY}" class="t-muted" font-size="${fittedNodeFontSize(participant.sublabel, layout.participantW, readableSublabelPreferred, readableSublabelMinimum)}" text-anchor="middle">${esc(participant.sublabel)}</text>`
     : '';
   const brand = renderBrandMark(participant, { x: participant.x + layout.participantW - 22, y: layout.topY + 6 });
-  const labelFontSize = fittedNodeFontSize(participant.label, brandLabelFitWidth(participant, layout.participantW), 11, 8);
+  const labelFontSize = fittedNodeFontSize(participant.label, brandLabelFitWidth(participant, layout.participantW), typographyTier.participantPreferred, typographyTier.participantMinimum);
   const passport = {
     kind: participant.type,
     sublabel: participant.sublabel,
@@ -971,7 +1025,7 @@ function renderSegmentLabel(segment, index) {
   const label = segmentLabelBox(segment);
   return `        <g data-graph-role="segment-label" data-segment-id="${index}">
           <rect x="${label.x}" y="${label.y}" width="${label.width}" height="${label.height}" rx="3" class="c-mask"/>
-          <text x="${label.x + 6}" y="${label.y + 13}" class="t-muted" font-size="9" font-weight="600">${esc(segment.label)}</text>
+          <text x="${label.x + 6}" y="${label.y + typographyTier.segmentTextDy}" class="t-muted" font-size="${typographyTier.segmentFontSize}" font-weight="600">${esc(segment.label)}</text>
         </g>`;
 }
 
@@ -987,13 +1041,13 @@ function renderActivation(activation) {
 function messageLabel(message, x1, x2) {
   const box = messageLabelBox(message);
   const center = box ? box.x + box.width / 2 : (x1 + x2) / 2;
-  const y = message.y - 10;
-  const labelW = box?.width || Math.max(34, textUnits(message.label) * messageUnitWidth + 12);
+  const y = message.y - typographyTier.pillBaselineInset;
+  const labelW = box?.width || Math.max(34, textUnits(message.label) * messageUnitWidth + typographyTier.pillPadX);
   // A colored line gets a label in the same color, as in the legend swatches.
   // Gray lines (default and return) keep the readable muted text color.
   const accent = ['emphasis', 'security', 'dashed'].includes(message.variant) ? edgeLabelAccent(message.variant) : 't-muted';
   return `        <g data-detail="context">
-          <rect x="${center - labelW / 2}" y="${y - 10}" width="${labelW}" height="${layout.labelH}" rx="3" class="c-mask"/>
+          <rect x="${center - labelW / 2}" y="${y - typographyTier.pillBaselineInset}" width="${labelW}" height="${layout.labelH}" rx="3" class="c-mask"/>
           <text x="${center}" y="${y}" class="${accent}" font-size="${messageFontSize}" text-anchor="middle">${esc(message.label)}</text>
         </g>`;
 }

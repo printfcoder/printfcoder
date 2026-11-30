@@ -9,7 +9,10 @@
     "build": "node tools/render-architecture.mjs && astro build",
     "preview": "astro preview",
     "check:i18n": "node scripts/check-bilingual.mjs",
+    "check:prose": "node scripts/check-prose.mjs",
+    "check": "node scripts/check-bilingual.mjs && node scripts/check-prose.mjs",
     "skills": "bash tools/skill/install.sh",
+    "media:upload": "node tools/media/upload.mjs",
     "publish:bundle": "node tools/publish/build-bundle.mjs"
   },
   "dependencies": {

@@ -1,0 +1,9 @@
+{
+  "_comment": "External-platform article IDs for syndicated posts, keyed by platform -> locale -> slug. After a part is published on a platform, record its article id here; build-bundle then rewrites in-body and series-index links from me.shux.me to the platform's own URL. Parts absent here fall back to the own-site URL when published, and to plain text when unpublished. IDs are public (visible in the article URL), not credentials.",
+  "juejin": {
+    "zh": {
+      "how-agents-work-00": "7703431570200592419"
+    },
+    "en": {}
+  }
+}

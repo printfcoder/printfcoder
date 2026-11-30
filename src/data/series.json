@@ -47,22 +47,24 @@
         },
         "outline": {
           "zh": [
-            "场景：一个真实任务，从回车开始",
-            "turn 不是一次 HTTP 请求：消息进去，事件流出来",
-            "时间线全景：装配 → 推理 → 工具 → 执行 → 回灌 → 再推理 → 收尾",
-            "谁在驱动：为什么是循环而不是请求/响应",
-            "人可以中途打断：取消、插话、改主意",
-            "turn 的遗物：历史、状态、证据落在哪",
+            "场景：一个天然需要多轮工具的任务（读 → 改 → 跑测试 → 修），从回车开始",
+            "时间线全景：装配上下文与工具 → 推理 → 选工具 → 在副作用边界执行 → 结果回灌 → 再推理，直到不再调工具，收尾",
+            "从时间线提炼两个性质：输出是事件流而非单个响应；控制是循环而非请求/响应，继续条件是模型还要调工具",
+            "人本边界在时间线之内：既会在副作用边界同步暂停等批准，也能被外部取消、插话、改主意",
+            "取消必须停住在途副作用：终止进程、回收资源，而不只是停止继续推理",
+            "循环的外部刹车：最大步数与预算熔断（只露面，机制留给第 02 篇）",
+            "turn 的遗物：事件流落库即事实源，引向第 02 篇事件溯源与第 04 篇记忆",
             "小结：这张时间线就是后面九篇的目录"
           ],
           "en": [
-            "The scene: a real task, starting at enter",
-            "A turn is not one HTTP request: a message in, an event stream out",
-            "Timeline: assemble, infer, tool, execute, feed back, infer again, finish",
-            "Who drives: why a loop instead of request/response",
-            "The human can interrupt: cancel, interject, change their mind",
-            "What a turn leaves behind: history, state, evidence",
-            "Recap: this timeline is the table of contents for chapters 2–10"
+            "The scene: a task that inherently needs several tool rounds (read, edit, run tests, fix), starting at enter",
+            "Timeline: assemble context and tools, infer, pick a tool, execute at the side-effect boundary, feed the result back, infer again, until no more tools are called, then finish",
+            "Two properties distilled from the timeline: output is an event stream, not one response; control is a loop, not request/response, and it continues only while the model still calls tools",
+            "The human boundary sits inside the timeline: the turn both pauses synchronously for approval at the side-effect boundary and can be cancelled or steered from outside",
+            "Cancellation must stop side effects already in flight: kill processes and reclaim resources, not merely halt further inference",
+            "External brakes on the loop: max-steps and budget circuit breakers (introduced here; the mechanism belongs to part 02)",
+            "What a turn leaves behind: the persisted event stream is the source of truth, pointing to part 02 (event sourcing) and part 04 (memory)",
+            "Recap: this timeline is the table of contents for the next nine parts"
           ]
         }
       },
@@ -187,8 +189,8 @@
       {
         "slug": "how-agents-work-06",
         "title": {
-          "en": "Sandbox and the trust boundary: defending against the insider",
-          "zh": "沙箱与信任边界：防的是自己人"
+          "en": "Sandbox, trust, and the human boundary: defending against the insider",
+          "zh": "沙箱、信任与人本边界：防的是自己人"
         },
         "outline": {
           "zh": [
@@ -199,6 +201,9 @@
             "网络出口管控：默认不通，显式放行",
             "文件系统隔离：worktree 与写入范围",
             "人始终在环上：授权可以委托，权力不转移",
+            "开工前的澄清提问：用最少的问题消解意图歧义",
+            "运行中的插话与改向：人如何改变一条已经在执行的计划",
+            "确认、通知与等待：关键节点确认、完成后唤醒，人的注意力是稀缺资源",
             "对照：两个样本的默认安全姿态"
           ],
           "en": [
@@ -209,6 +214,9 @@
             "Egress control: deny by default, explicit allow",
             "Filesystem isolation: worktrees and write scope",
             "The human stays on the loop: permission delegated, authority not",
+            "Clarification before work starts: resolving ambiguous intent with the fewest questions",
+            "Interjection and redirection mid-run: how a person changes a plan already executing",
+            "Confirmation, notification, and waiting: checkpoints before key actions, wake-on-done; human attention is scarce",
             "Contrast: the two specimens' default security postures"
           ]
         }
@@ -256,6 +264,7 @@
             "hooks：在生命周期事件上挂钩",
             "plugin：更深的内核扩展面",
             "扩展的权限模型与最小授权",
+            "凭证与密钥：工具和扩展凭什么拿到 token——最小授权、短期作用域、不落日志",
             "供应链风险：装一个扩展等于开一道门",
             "什么时候不该做扩展"
           ],
@@ -266,6 +275,7 @@
             "Hooks: attaching to lifecycle events",
             "Plugins: the deeper kernel extension surface",
             "Permission models and least privilege for extensions",
+            "Credentials and secrets: how tools and extensions obtain tokens — least privilege, short-lived scope, never logged",
             "Supply-chain risk: installing an extension is opening a door",
             "When not to build an extension"
           ]
@@ -308,6 +318,7 @@
           "zh": [
             "什么能单测，什么不能：确定性部件与概率部件的测试分界",
             "trace 与回放：把一次运行变成可复现的证据",
+            "运行态可观测：线上运行的日志、指标、trace、成本与告警，服务定位与计费，区别于测试态的回放与评测",
             "评测的根本困难：固定输入也没有固定输出",
             "真人 journey 为什么不可替代",
             "从九个样本里抽出的设计原则清单",
@@ -317,6 +328,7 @@
           "en": [
             "What is unit-testable and what is not: the testing divide",
             "Trace and replay: turning one run into reproducible evidence",
+            "Runtime observability: logs, metrics, traces, cost, and alerting for live runs — serving diagnosis and billing, distinct from test-time replay and evaluation",
             "The hard problem of evaluation: fixed input, no fixed output",
             "Why real human journeys cannot be replaced",
             "Design principles distilled from the nine specimens",
