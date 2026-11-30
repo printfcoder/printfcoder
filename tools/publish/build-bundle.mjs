@@ -5,8 +5,8 @@
 //   1. strips frontmatter,
 //   2. rewrites diagram figure placeholders to committed PNG URLs,
 //   3. rewrites in-body cross-post links for the target platform,
-//   4. prepends a canonical-source header,
-//   5. appends series index + GitHub links (juejin full repost),
+//   4. carries the authorship declaration without any first-publication notice,
+//   5. appends series index + a GitHub source link (juejin standalone post),
 //      or produces a short index topic (v2ex forum post).
 //
 // Usage:
@@ -190,8 +190,8 @@ function blogUrl(locale) {
 }
 
 // Juejin has no page-top series kicker, so series membership is carried in the
-// draft title: 《系列名》NN｜本篇标题. The site title and the canonical link in
-// the body keep the bare article title.
+// draft title: 《系列名》NN｜本篇标题. The body keeps the bare article title
+// and carries no publication-origin notice.
 function juejinTitle(fm, slug, locale) {
   const title = field(fm, 'title');
   const seriesSlug = field(fm, 'series');
@@ -214,18 +214,15 @@ const AUTHORSHIP_LABELS = {
 };
 
 function juejinBundle({ fm, body, slug, locale, platform, platformLinks }) {
-  const title = field(fm, 'title');
   const seriesSlug = field(fm, 'series');
   const lines = [];
 
-  lines.push(
-    `> 本文首发于个人站点：[《${title}》](${postUrl(slug, locale)})。` +
-      '掘金版保留全部正文与图示；后续篇目在个人站点更新，转载请注明出处。',
-    '',
-  );
-
+  // No publication-origin framing: the bundle carries neither a "first
+  // published on" notice nor any platform-exclusive claim, so the article
+  // reads as standalone. Image hosting and cross-post links below are
+  // functional, not attribution.
   // Juejin has no frontmatter badge, so carry the authorship declaration as a
-  // muted line directly under the canonical notice.
+  // muted opening line.
   const authorship = field(fm, 'authorship');
   const authorLabel = AUTHORSHIP_LABELS[locale][authorship];
   if (authorLabel) {
@@ -245,7 +242,6 @@ function juejinBundle({ fm, body, slug, locale, platform, platformLinks }) {
     '',
     '---',
     '',
-    `系列目录与后续更新：[me.shux.me 博客](${blogUrl(locale)})  `,
     `文章与图示源码：[printfcoder on GitHub](${GITHUB})`,
   );
 
@@ -310,8 +306,7 @@ const title = field(fm, 'title');
 console.log(`bundle written: ${outPath}`);
 if (platform === 'juejin') {
   // Juejin carries series membership in the draft title; write it next to the
-  // bundle so the API sync step sets the title field (the body's canonical
-  // link still uses the bare title).
+  // bundle so the API sync step sets the title field.
   const jTitle = juejinTitle(fm, slug, locale);
   writeFileSync(join(outDir, `${platform}-${slug}.${locale}.title.txt`), `${jTitle}\n`);
   // Juejin's publish dialog fills brief_content from the body's first lines
