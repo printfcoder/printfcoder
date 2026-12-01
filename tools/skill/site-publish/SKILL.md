@@ -68,15 +68,31 @@ node tools/publish/build-bundle.mjs <slug> --platform v2ex
   `1. **标题（本文）**`，不能写 `**1. 标题**`）。否则掘金解析器把第一条当段落，
   第二条会被吸到同一行。
 
-## 掘金流程（浏览器自动化，只到草稿）
+## 掘金流程（只到草稿，正文走同源 API）
 
-1. 用 chrome 能力连接用户本机 Chrome，打开 https://juejin.cn/editor 。
-   未登录则停止，请用户手动登录后继续。
-2. 切到 Markdown 编辑器，把 `.publish/juejin-<slug>.zh.md` 全文粘入正文。
-3. 标题取文章 frontmatter `title`；标签从正文 tags 中选掘金存在的分类
-   （如 人工智能、后端），拿不准就留空让用户选。
-4. 等待自动存草稿，截图核对：标题、两张图是否正常加载、文首出处链接、文末回链。
-5. **停手**。向用户报告草稿链接和核对结果，由用户自己检查并点"发布"。
+### 登录判定与编辑器入口（2026-11 实测，别再走旧路径）
+
+- **不要用 `document.cookie` 判断登录态**：掘金的 `sessionid` 是 HttpOnly，
+  页面 JS 读不到，据此判断会把已登录误判成未登录（已踩坑并被用户纠正）。
+  可靠判据：能打开 `https://juejin.cn/creator/home` 创作者中心、页面有头像和
+  「写文章」按钮即为已登录；未登录就停止，请用户手动登录，不代填凭证。
+- **旧入口 `https://juejin.cn/editor` 已废弃**，访问会被重定向回首页。真实路径：
+  创作者中心 `juejin.cn/creator/home` → 点「写文章」→ 新标签打开
+  `https://juejin.cn/editor/drafts/<draftId>?v=2`（新建时是 `/editor/drafts/new?v=2`，
+  填入标题自动建草稿后 URL 会带上 draftId）。
+- **新编辑器是 CodeMirror，UI 粘贴正文走不通**（实测，别再试）：
+  - 正文输入层是零尺寸隐藏 `textarea.byte-input__textarea`，hit-test 打不到；
+  - 编辑器内部节点没有可点击的 accessibility ref，`snapshot` 在 `.CodeMirror`
+    选择器下返回 0 节点；从标题框按 Tab 只会跳到草稿箱按钮，不经过正文。
+  - 标题输入框是普通 textbox、有 ref，可以用 UI 填；**正文必须走下面的同源 API**。
+
+### 标准作业顺序
+
+1. chrome 能力连本机 Chrome，按上面的判据确认登录，从创作者中心进编辑器。
+2. 用 UI 填标题（读 `…title.txt`，含系列前缀），填完即自动建草稿，从地址栏拿 draftId。
+3. 正文不要尝试 UI 粘贴，直接走「同源 API 主通道」写入 mark + html + 摘要。
+4. 截图核对：标题、正文小节数、架构图 `naturalWidth` 原图分辨率、文末链接。
+5. **停手**。报告草稿链接和核对结果，由用户自己检查并点「发布」。
 
 ## V2EX 流程
 
@@ -135,15 +151,20 @@ V2EX 没有草稿 API，只能通过用户自己 Chrome 的登录态操作发帖
 - 滚动到视频位置截图确认封面和播放按钮真实渲染（iframe 区域可能空白）。
 - 核对完停手，由用户本人点「创建」。
 
-## 备用通道：同源 API 直写草稿（浏览器 UI 粘贴失败时）
+## 同源 API 主通道：直写草稿（正文的默认路径，不是备用）
 
-在已登录的 juejin.cn 页面里用 `fetch` 调官方接口（cookie 自动带，不导出凭证）。
-以下事实由实测得到，不要相信第三方 MCP/文档的相反假设：
+在已登录的 juejin.cn 标签页里用页面 `fetch` 调官方接口，**必须带
+`credentials: 'include'`**（不带会返回 `err_no 403 must login`，已踩坑）；
+cookie 留在浏览器自己的 jar，不导出、不落盘、不要求用户提供。以下事实均由实测
+得到，不要相信第三方 MCP/文档的相反假设：
 
+- 先读后写：新建草稿（填标题自动产生 draftId，在编辑器地址栏）后，先调
+  `article_draft/detail`（body `{draft_id}`）读回全字段，按原值回填，避免漏字段。
+  实测新草稿无 `pics` 字段，不要硬造；以 detail 实际返回的键为准。
 - `article_draft/update` 是**整单替换，不是部分更新**：请求体必须带全字段
   （id、title、mark_content、html_content、brief_content、category_id、tag_ids、
-  link_url、cover_image、is_gfw、is_english、is_original、edit_type、theme_ids、
-  pics）。只传 id+某字段会把其余字段清空（已踩坑）。
+  link_url、cover_image、is_gfw、is_english、is_original、edit_type、theme_ids，
+  以及 detail 里实际存在的其他键）。只传 id+某字段会把其余字段清空（已踩坑）。
 - `tag_ids` 必须是**字符串数组**（如 `["7516396389476401162"]`），发数字会报
   `cannot unmarshal number into ... of type string`。标签/分类 ID 是 19 位
   大整数，超过 JS 安全整数：不能 `JSON.parse` 后当 number 用（末几位会被改写成
@@ -157,10 +178,13 @@ V2EX 没有草稿 API，只能通过用户自己 Chrome 的登录态操作发帖
 - `is_original` 在草稿阶段不可写（接口返回成功但值不变）；原创/转载开关在发布弹窗
   由作者本人按实际情况选择，skill 不预设、不代选，只在交还发布动作时如实说明该文章
   在本站是否已有副本这一事实，不替作者做合规判断。
-- 大文本不要手抄进 evaluate（视觉混淆字符会导致静默错字）。可靠传输：secret
-  gist 暂存 → 页面 `fetch('https://api.github.com/gists/<id>')`（CORS 开放）
-  → 页内 sha256 与本地比对 → 成功后**立即 `gh gist delete <id> --yes`**。
-  回读 detail 接口，按 mark/html 双 sha256 核验后才算完。
+- 大文本不要手抄进 evaluate（视觉混淆字符会导致静默错字；嵌套模板字符串里的
+  正则转义也容易写坏，判断字符串包含关系优先用 `indexOf` 而不是正则字面量）。
+  可靠传输：secret gist 暂存 → 页面
+  `fetch('https://gist.githubusercontent.com/<user>/<id>/raw/<file>')`
+  （CORS 开放）→ 页内 sha256 与本地比对 → 成功后**立即
+  `gh gist delete <id> --yes`**。回读 detail 接口，按 mark/html 双 sha256
+  核验一致后才算完（2026-11 实测双 sha 与本地字节级一致）。
 - 掘金没有页头眉题，系列归属放进**草稿标题**，不放正文：生成器除正文包
   外另写 `<platform>-<slug>.<lang>.title.txt`，形如中文
   `《Agent 是如何工作的》01｜本篇标题`、英文 `How Agents Work 01 | Title`。
@@ -171,6 +195,14 @@ V2EX 没有草稿 API，只能通过用户自己 Chrome 的登录态操作发帖
   删除是 `article_draft/delete`，请求体用 `{draft_id}`（用 `{id}` 会报
   err_no 2，第三方 MCP 这里也写错了）。删除不可逆，删前必须用 detail 核对
   目标 id 的 mark/html 长度，确认是废稿再删，删后 list 复核只剩一篇。
+
+### 为什么不用社区掘金 MCP（2026-12 评估结论）
+
+业界有现成社区方案（如 `iceycn/juejin-release-mcp`，封装的接口与本通道相同），
+但它要求把 `sessionid` 手动导出并明文写进 MCP 配置的 `JUEJIN_COOKIE` 环境变量，
+违反本 skill「不碰凭证、只用 Chrome 登录态」铁律，且其 `publish_article` 会
+自动发布、越过「只建草稿」边界。TRAE 插件市场未上架该类插件。故保留零凭证的
+页面同源 fetch 方案；若作者将来明确接受 cookie 落盘，再重新评估引入。
 
 ## 发布元数据（建草稿时一并写对，别留给发布弹窗）
 
@@ -207,6 +239,7 @@ agent 不点发布、不模拟确认、不调用 `article/publish`。
 
 ## 出问题时
 
-- 掘金编辑器改版导致粘贴流程失效：停下来报告差异；可用上面的同源 API 备用
-  通道，但每条铁律（只草稿、不导出 cookie、双 sha 核验、关编辑器标签）照做。
+- 掘金编辑器再次改版导致 DOM/接口变化：停下来报告差异，不要在旧选择器上反复试错；
+  同源 API 通道的每条铁律（只草稿、`credentials:'include'`、不导出 cookie、
+  双 sha 核验、关编辑器标签）照做，失效的字段以新的 detail 实测返回为准。
 - 图片 404：先让站点部署完成，不允许先发后补图。
